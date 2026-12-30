@@ -13,5 +13,6 @@
   "environments": {
     "release": { "branches": ["main"] }
   },
+  "immutable_releases": true,
   "pages": null
 }

@@ -1,5 +1,5 @@
 # Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
-_commit: v2.6.2
+_commit: v2.10.0
 _src_path: gh:Richard-Lynch/template-core
 admin_bypass: false
 ask_targets: []
@@ -8,6 +8,8 @@ collection_name: network
 description: Network service roles for Ansible estates
 galaxy_namespace: richard_lynch
 project_name: ansible-collection-network
+publish_galaxy_ansible: false
+publish_github_ansible: true
 release_app_id: 6379546
 repo_owner: code-is-magic
 stacks:
