@@ -415,5 +415,7 @@ tests/sanity/ignore-2.21.txt
 tests/unit/test_hosting_edge.py
 tools/PURPOSE.md
 tools/dev.py
+tools/stage_collections.py
+tools/test_stage_collections.py
 typos.base.toml
 zizmor.yml
