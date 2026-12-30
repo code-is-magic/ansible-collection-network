@@ -1,10 +1,14 @@
 # managed by template-core: the ansible stack's targets. The root Makefile includes every */stack.mk;
-# this one feeds the aggregates (`make setup`, `check`, `test`, `upgrade`). `make lint` stays the
+# this one feeds the composites (`make setup`, `check`, `test`, `upgrade`). `make lint` stays the
 # offline hooks: ansible-lint needs the collection's dependencies from Galaxy, so it is in the gate.
 # Stack-internal targets are `ansible-*`; `ansible-check` is CI's ansible job.
 # The collection is the directory with galaxy.yml: ansible/. A collection that still keeps
 # galaxy.yml at the repo's root says so in project.mk: `ANSIBLE_COLLECTION := .`
 ANSIBLE_COLLECTION ?= ansible
+# With galaxy.yml at the root, the files of your own in tools/ that the collection ships, each by name:
+# checked and built with the rest of it (docs/template/ansible.md, "A helper in tools/").
+ANSIBLE_INCLUDE ?=
+export ANSIBLE_INCLUDE
 # The ansible-core versions `ansible-sanity` and `ansible-test` run on: one. A move to another adds
 # it here for as long as the move takes (docs/template/ansible.md, "Moving to another ansible-core").
 ANSIBLE_CORE_VERSIONS ?= 2.21
@@ -26,7 +30,7 @@ STACK_TEST += ansible-test
 STACK_UPGRADE += ansible-upgrade
 
 .PHONY: ansible-setup ansible-check ansible-lint ansible-sanity ansible-test ansible-build
-.PHONY: ansible-gates ansible-disclose
+.PHONY: ansible-gates ansible-disclose ansible-release-build
 .PHONY: ansible-upgrade ansible-add ansible-release-status ansible-release-notes
 
 ansible-setup: ## ansible: install its tools (creates/refreshes ansible/uv.lock; CI's UV_LOCKED=1 fails a stale one)
@@ -49,14 +53,18 @@ ansible-test: ## ansible: ansible-test units over tests/unit on each of ANSIBLE_
 ansible-disclose: ## ansible: the disclosure gate over what this branch adds to main (in the core's gate: it reads commits)
 	$(ANSIBLE_RUN) disclose
 
-ansible-build: ## ansible: the Galaxy tarball and its sha256 into ansible/dist/
+ansible-build: ## ansible: the collection's tarball and its SHA256SUMS into ansible/dist/, installed once to prove it
 	$(ANSIBLE_RUN) build
 
-# What ansible-release.yml asks: both print to stdout only (`make -s`). A repo that also releases
+ansible-release-build: ## ansible: `ansible-build` for a release: refuses files that differ from the commit
+	$(ANSIBLE_RUN) build --committed
+
+# What ansible-publish.yml asks: both print to stdout only (`make -s`). A repo that also releases
 # another module passes its own tag prefix, so the two never share a tag.
 ANSIBLE_TAG_PREFIX ?= v
-ansible-release-status: ## ansible: galaxy.yml's identity and version, the release tag, and whether that release exists (needs GH_TOKEN, GITHUB_REPOSITORY)
-	@python3 ansible/collection.py $(abspath $(ANSIBLE_COLLECTION)) status --tag-prefix $(ANSIBLE_TAG_PREFIX)
+ANSIBLE_PUBLISH ?=
+ansible-release-status: ## ansible: galaxy.yml's identity and version, the release tag, and whether this commit releases it (needs GH_TOKEN, GITHUB_REPOSITORY, GITHUB_SHA)
+	@python3 ansible/collection.py $(abspath $(ANSIBLE_COLLECTION)) status --tag-prefix $(ANSIBLE_TAG_PREFIX) --publish $(ANSIBLE_PUBLISH)
 
 ansible-release-notes: ## ansible: the CHANGELOG.md section of galaxy.yml's version (in the gate: a version without one fails before it is merged)
 	@python3 ansible/collection.py $(abspath $(ANSIBLE_COLLECTION)) notes

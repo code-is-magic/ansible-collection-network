@@ -23,7 +23,7 @@
 .github/rulesets/release-tag-creation.json
 .github/rulesets/tags.json
 .github/workflows/ansible-disclose.yml
-.github/workflows/ansible-release.yml
+.github/workflows/ansible-publish.yml
 .github/workflows/ansible.yml
 .github/workflows/core.yml
 .github/workflows/runner-guards.yml
@@ -52,6 +52,7 @@ configured_roles.txt
 data/PURPOSE.md
 devkit.toml
 docs/PURPOSE.md
+docs/template/README.md
 docs/template/ansible.md
 docs/template/core.md
 docs/template/lifecycles.md
@@ -60,6 +61,8 @@ galaxy.yml
 logs/PURPOSE.md
 make/PURPOSE.md
 make/bridge.mk
+make/core.mk
+make/prek_lint.py
 meta/PURPOSE.md
 meta/runtime.yml
 plugins/PURPOSE.md
