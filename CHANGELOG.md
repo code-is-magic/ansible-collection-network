@@ -11,6 +11,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-30
+
 ### Added
 
 - `cloudflare_access_service_token` creates Access service tokens, stores credentials in 1Password and handles explicit rotation requests.
