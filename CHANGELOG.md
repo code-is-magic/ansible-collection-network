@@ -11,6 +11,15 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.1] — 2026-12-30
+
+### Changed
+
+- **R1** Releases now send the same collection archive to GitHub Releases, Ansible Galaxy
+  and OpenArtifact. Each destination can finish independently.
+- **R2** Development checks verify pinned dependency archives and install them offline.
+  The dependency ranges for users in `galaxy.yml` are unchanged.
+
 ## [1.4.0] — 2026-12-30
 
 ### Added
