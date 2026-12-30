@@ -1,0 +1,28 @@
+---
+- name: Require a local controller without privilege escalation
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == 'localhost'
+      - ansible_connection == 'local'
+      - not (ansible_become | default(false) | bool)
+    quiet: true
+
+- name: Ensure a Cloudflare Access service token using only controller credentials
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - -I
+      - "{{ role_path }}/files/reconcile.py"
+    stdin: >-
+      {{ {
+        'account_id': cloudflare_access_service_token_account_id,
+        'api_item': cloudflare_access_service_token_api_item,
+        'vault': cloudflare_access_service_token_vault,
+        'spec': cloudflare_access_service_token_spec,
+        'check': ansible_check_mode
+      } | to_json }}
+  become: false
+  # Run read-only discovery in check mode. The helper gates every write.
+  check_mode: false
+  register: _cf_service_result
+  changed_when: _cf_service_result.stdout in ['create', 'repair-id', 'rotate']

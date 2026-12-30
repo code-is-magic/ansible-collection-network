@@ -12,6 +12,7 @@ Network service roles: BIND 9 authoritative and recursive DNS with dynamic updat
 | Role | Description |
 | ---- | ----------- |
 | `cloudflare_access_mtls` | Cloudflare Access mTLS CA and client-certificate lifecycle |
+| [`cloudflare_access_service_token`](roles/cloudflare_access_service_token/README.md) | Ensure Access service tokens in 1Password and rotate by separate request |
 | `cloudflare_hosting_edge` | Wildcard tunnel route, DNS record and Access app per hosting tier |
 | `config_vlan_probe` | Configure a multi-homed probe guest with one interface per VLAN, and prove each leg landed on the VLAN it was asked for, so layer-2 traffic such as Wake-on-LAN can be sent from the target's own segment. |
 | `dns_service_registrar` | Reconcile a svc.* zone against the services a host runs |

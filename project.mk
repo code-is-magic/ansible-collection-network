@@ -40,3 +40,11 @@ ansible-stage: ansible-stage-test ## Verify pinned sources and install the test 
 
 $(STAGED_CHECKS): ansible-stage
 endif
+
+ifeq ($(IN_DEVCONTAINER),1)
+.PHONY: access-role-test
+access-role-test: ## Exercise both controller entry points without credentials or providers.
+	$(ANSIBLE_UV) run python ../tools/test_access_role.py
+
+ansible-gates: access-role-test
+endif

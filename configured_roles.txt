@@ -1,4 +1,5 @@
 cloudflare_access_mtls
+cloudflare_access_service_token
 cloudflare_hosting_edge
 config_vlan_probe
 dns_service_registrar
