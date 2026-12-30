@@ -219,14 +219,18 @@ def reconcile(spec, vault, api, check, rotation=None):
             vault.create(spec.id_item, token["client_id"], [])
         return "repair-id"
     require(credential(identity)["value"] == token["client_id"], "Client ID mismatch")
+    if not markers:
+        # Legacy pairs lack a tag. Conflicting notes invalidate even a read-only check.
+        label = "Cloudflare Access service token client_secret for "
+        owners = {
+            owner for field in secret["fields"]
+            if field.get("label") in ("notes", "notesPlain") or field.get("id") == "notesPlain"
+            for owner in re.findall(re.escape(label) + r"'([^']+)'", field.get("value") or "")
+        }
+        require(not owners or owners == {spec.token_name}, "Legacy secret belongs to another token")
+        require(not rotation or owners, "Legacy item lacks matching provenance. Verify before rotation")
     if not rotation:
         return "unchanged"
-    if not markers:
-        # Never overwrite an arbitrary API Credential because of a typo in a legacy spec.
-        provenance = f"Cloudflare Access service token client_secret for '{spec.token_name}'"
-        require(any(field.get("label") in ("notes", "notesPlain") or field.get("id") == "notesPlain"
-                    for field in secret["fields"] if provenance in (field.get("value") or "")),
-                "Legacy item lacks matching provenance. Verify the destination before rotation")
     if rotation.request_id == number:
         require(overlap == rotation.grace_seconds, "Request number reused with different overlap")
         return "unchanged"

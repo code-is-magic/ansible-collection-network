@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import importlib
 import io
 import json
 import secrets
@@ -15,7 +16,7 @@ from uuid import uuid4
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "roles/cloudflare_access_service_token/files"))
-import reconcile as access  # noqa: E402
+access = importlib.import_module("reconcile")
 
 
 SPEC = access.Spec("example", "example/id", "example/secret", "4320h")
@@ -103,6 +104,22 @@ def test_check_create_repeat_and_legacy(providers):
     p.items["b" * 26].pop("tags")
     assert p.apply() == "unchanged"
     assert len(p.writes) == 3
+
+
+def test_foreign_legacy_secret_refused_without_writes(providers):
+    p = providers
+    p.apply()
+    secret = p.items["b" * 26]
+    secret.pop("tags")
+    secret["fields"].append(
+        {"id": "notesPlain", "value": "Cloudflare Access service token client_secret for 'other'"}
+    )
+    p.writes.clear()
+    for request in (None, ROTATE):
+        for check in (True, False):
+            with pytest.raises(access.Refusal, match="another token"):
+                p.apply(request, check=check)
+    assert not p.writes
 
 
 def test_rotate_is_explicit_and_replay_safe(providers):
