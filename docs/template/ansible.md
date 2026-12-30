@@ -11,6 +11,10 @@ How the ansible stack (`ansible/`: one Ansible collection) is checked, built and
 - `make setup` installs the tools (ansible-core, ansible-lint, ansible-devkit) from `ansible/uv.lock` into their
   own venv (commit the lock, like `python/uv.lock`). `make ansible-add ARGS="--dev <tool>"` adds
   one; `make ansible-upgrade` moves them inside the cooldown.
+- In the editor, your collection's own imports (`ansible_collections.<namespace>.<name>...`) lead to
+  the files in the collection: `make setup`, and `make editor` on the host, link them into the
+  environment. Run it again after you rename the collection or add its first `plugins/`. A collection
+  that `galaxy.yml` depends on is not installed there, so an import of one is reported as missing.
 - `make ansible-check` (part of `make check`, and CI's one ansible job) is:
 
   | Target | What runs |
@@ -25,7 +29,7 @@ How the ansible stack (`ansible/`: one Ansible collection) is checked, built and
 - ansible-test only works inside `ansible_collections/<namespace>/<name>/`, so each target runs on
   a copy of the files git knows (tracked, and new files it does not ignore) under
   `/tmp/ansible-workspace`, with the collections `galaxy.yml` depends on installed beside it from
-  Galaxy (the build needs none of them). A file `.gitignore` lists is not checked and not built. `make ansible-build` takes tracked
+  the selected collection source (the build needs none of them). A file `.gitignore` lists is not checked and not built. `make ansible-build` takes tracked
   files only: `git add` a new role to build it, and a stray local file never reaches the tarball.
 - The checks run on the devcontainer's Python, and what runs on a managed host on that host's too
   (below). ansible-lint, the gates and the build use the locked
@@ -35,6 +39,106 @@ How the ansible stack (`ansible/`: one Ansible collection) is checked, built and
 - ansible-test skips a sanity test whose program is not installed, with only a warning. Here that
   fails `make ansible-sanity`. The devcontainer has `shellcheck`, for your `*.sh` files; it has no
   PowerShell, which a `*.ps1` file needs.
+
+## Choosing the collection server
+
+For `registry_ansible=active` follow [the shared reader](#a-shared-private-reader).
+The environment options below apply to the default and preparation modes only.
+Run `make ansible-check` with the selected environment. The checks use the dependency ranges
+in this collection’s `galaxy.yml`. Publishing and Renovate use their existing settings.
+
+**S1 · Default.** Leave the three variables below unset to keep the current installer and cache.
+To use OpenArtifact, export `OPENARTIFACT_ANSIBLE_URL` with the approved HTTPS address
+`https://HOST/repos/NAME/api/`. Give the trusted process a short-lived, read-only
+`OPENARTIFACT_ANSIBLE_TOKEN` through its environment. Keep credentials out of command lines,
+project files and logs. The host bridge passes both values to the requested check over a pipe.
+Only run it on code you trust, including the devcontainer and all targets a composite check runs.
+
+**S2 · Routing.** Setting the address selects OpenArtifact. Set
+`ANSIBLE_COLLECTION_SOURCE=openartifact` to require it even if the address goes missing.
+The installer uses one server, a clean home and a separate installation directory for each
+server. Missing credentials, a missing collection or a digest mismatch fail the install. Ansible
+follows links in server metadata, so qualify the HTTPS route first. Require same-origin links,
+no redirects and the complete dependency tree, including transitive dependencies.
+
+**S3 · CI.** The shared PR checks take no reader credentials. Never give a fork or PR job
+the token, an authenticated proxy, or permission to issue a reader identity. In a trusted job
+map repository or organisation variables of the same names into the step environment and
+obtain a short-lived token separately. The supplied reusable checks do not yet perform that
+exchange. Native Galaxy cannot add arbitrary access headers. Where a separate trusted job
+provides a disposable local relay, explicitly select `openartifact` with
+`http://127.0.0.1:PORT/<32 lowercase hex digits>/repos/NAME/api/` and no token in the client.
+Use an isolated runner, random path per run, upstream TLS and a read-only relay restricted to
+one repository. Keep every returned link on that relay, refuse redirects, suppress request
+logs and discard the workspace with the run. Installed Galaxy metadata can contain the path.
+
+**S4 · Rollback.** For an explicit public install set `ANSIBLE_COLLECTION_SOURCE=galaxy`.
+The installer uses public Galaxy alone without the OpenArtifact token. For GitHub recovery,
+unset all three variables and follow the project's verified snapshot procedure. Match the
+reviewed lock and SHA-256 manifest to the exact release archives, verify the complete set,
+install offline with dependency checks and verify installed names and versions before use.
+A project must supply that staging step and its reviewed hashes. No download failure selects
+another server or a GitHub snapshot automatically.
+
+## A shared private reader
+
+**R1 · Prepare.** For public collection dependencies only, set `registry_ansible=prepare`
+and `registry_url_ansible=https://HOST/repos/GROUP/api/` through `make update`. The address
+and policy names are visible in the generated project. Archive names and digests belong in
+`ansible/collections.lock.json` in the consumer repository. For each direct and transitive
+dependency record the exact version selected from the ranges in `galaxy.yml` and the
+SHA-256 of the original tarball. Review each against its independent source. For example,
+replace the placeholder before committing this entry.
+
+```json
+{"collections":[{"name":"ansible.posix","version":"2.1.0","sha256":"<64 lowercase hex digits>"}]}
+```
+
+Merge the preparation update before enabling checks. It installs the reader workflow on
+main without changing the current gate. Use the organisation's existing policy process to
+restrict the `registry-read` environment to main, deliver its dedicated `OA_ACCESS_ID`
+and `OA_ACCESS_SECRET` and verify the reader trust. The policy is
+`estate-<collection>-read`, the audience is `openartifact-estate-<collection>-read`.
+Bind it to the repository identity, owner, exact reader on main, GitHub-hosted runner,
+environment and main push, monthly schedule or manual dispatch. Only allow ten-minute reads on the private group
+and its required members. Keep the publisher separate.
+
+**R2 · Activate.** Once R1 is proven, run `make ansible-prefetch` on a trusted host
+in preparation mode. `make update ARGS="-d registry_ansible=active"` also prefetches
+before entering the container so the first gate can run with an empty cache.
+Remove temporary project-specific installers. On a trusted host, set
+`OPENARTIFACT_READ_VAULT` and `OPENARTIFACT_READ_ITEM` to the vault and title of the
+approved read-only API Credential item. Never export the registry token. Run
+`make ansible-prefetch` before the first gate after changing configuration, then
+`make ansible-check`. The host bridge fetches missing originals before ordinary
+checks. The installer verifies all hashes again and checks the requirements offline.
+Review code before invoking the host bridge. Use CI for untrusted changes.
+When replacing a lock, move the previous `logs/registry-openartifact` aside first.
+A mismatching cache stops the gate.
+
+**R3 · Hosted checks.** In preparation mode run `make ansible-refresh` from a trusted
+checkout after binding the reader. A manual refresh also requires HTTP 403 on an upload
+request containing no file. Wait for the main workflow to finish before activating.
+In active mode each main push and a monthly refresh fetch the originals from OpenArtifact.
+Only publish dependencies suitable for disclosure to every project reader.
+The main check requires the fresh run for its commit. Same-repository PRs can use verified
+originals retained for 45 days by lock digest. Each check verifies the bytes again offline.
+
+After changing versions, a writer runs `make ansible-refresh PR=123` for the open PR number
+then reruns the failed check. The main reader checks the PR source and reads its lock as data.
+It accepts only public names already reviewed on main. For a new dependency name, return to
+preparation with a working independent installer, approve the new lock and repeat activation.
+An expired artifact needs a refresh. A failed read never falls back automatically.
+
+**R4 · Recovery.** Use `make check ANSIBLE_LOCK_SOURCE=galaxy` for an explicit direct
+public installation where every required version exists with the locked digest. For GitHub recovery, first
+place the complete reviewed set of original release tarballs into an empty
+`logs/registry-github/`, then run `make check ANSIBLE_LOCK_SOURCE=github`.
+This selection only affects the locked collection. A deploy stack keeps its own installer.
+A GitHub source tree or repackaged collection can have a different digest.
+Do not relax the lock on a mismatch. To withdraw the private check, return the answer
+to `prepare` and verify a working independent route before retiring credentials.
+
 
 ## The Pythons of the managed hosts
 
@@ -98,15 +202,15 @@ holds one version: the one the collection's callers run. To move to the next, ex
 
 ## Releasing
 
-A release is a merged change to `version` in `galaxy.yml`. Where it goes is two answers, each off until
-you turn it on, and neither needs the other:
+A release is a merged change to `version` in `galaxy.yml`. Choose destinations independently. Each starts disabled.
 
 | Answer | What a release does |
 | --- | --- |
 | `publish_github_ansible` | a GitHub release of the tag, with the tarball, `SHA256SUMS` and the changelog section |
 | `publish_galaxy_ansible` | the same tarball on Ansible Galaxy |
+| `publish_openartifact_ansible` | the same tarball through an OpenArtifact group to its hosted deploy target |
 
-With both off there is no workflow that publishes: a pull request still builds the collection and installs
+With all three off there is no workflow that publishes: a pull request still builds the collection and installs
 the result, and nothing is published. For a collection used by its own operators, GitHub alone is
 enough and needs no Galaxy account. Add Galaxy when others are to find it there or depend on it by name.
 
@@ -118,8 +222,8 @@ release's notes; the gate fails without it). On the push to main, `ansible-publi
    the devcontainer, with no secret.
 2. `tag` creates the tag: `v<version>`, or `ansible-v<version>` in a repo that also releases a python
    library. If GitHub refuses it, nothing is published.
-3. `publish-github` and `publish-galaxy`, side by side. Neither knows of the other: when one fails, the
-   other still completes. Each first compares what is already published with this tarball.
+3. `publish-github`, `publish-galaxy` and `publish-openartifact` run side by side when selected.
+   One destination can finish and be used while another fails or waits for an import.
 4. `immutable-release` checks that GitHub locked the release's files. It is a check of its own: when it
    fails, the release is complete and only that is wrong.
 
@@ -128,7 +232,7 @@ secret or may write.
 
 ### Turning a destination on
 
-1. `make update ARGS="-d publish_github_ansible=true"` (or `publish_galaxy_ansible`, or both), in a PR.
+1. `make update ARGS="-d publish_github_ansible=true"` (or any combination of the answers above), in a PR.
 2. On that branch, before the merge: `make repo-apply`. It creates the `release` environment,
    deployable from main only, and for GitHub turns on the repo's immutable releases. That setting
    is for every release of the repo from then on; `make repo-check` reports it when it is off. Where an
@@ -141,7 +245,31 @@ secret or may write.
    workflow's own token creates the tag.
 
 If the current version has no tag yet, that merge releases it. If it has one, the first release to reach
-the new destination is the next version; until then the run warns that the version is not there.
+the new destination is the next version. The build checks only public destinations for missing versions.
+
+### Publishing to OpenArtifact
+
+**P1 · Prepare.** Use a private Galaxy v3 group with a hosted deploy target, immutable releases
+and first-party names reserved. Check the group routes uploads to the intended repository and
+returns same-origin absolute links. Rehearse uploads of the original archives first. If a server
+rejects members such as symbolic links, stop. Never repack a signed-off release.
+
+**P2 · Authorise.** In the main-only `release` environment configure `OPENARTIFACT_ANSIBLE_URL`
+as `https://HOST/repos/GROUP/api/` and `OPENARTIFACT_ANSIBLE_RELEASE_REPO` as the hosted
+repository name for import polling. Configure `OPENARTIFACT_PUBLISH_POLICY` and
+`OPENARTIFACT_PUBLISH_AUDIENCE` to match the approved GitHub OIDC trust policy. Bind it to
+this repository, workflow, push to main and environment. Issue short-lived deploy tokens
+covering only group reads and the required hosted reads and writes. If ingress requires
+service authentication, supply the dedicated pair of secrets `OA_ACCESS_ID` and
+`OA_ACCESS_SECRET` in that environment. Use a separate identity for installing collections.
+
+**P3 · Enable and verify.** Review `make update ARGS="-d publish_openartifact_ansible=true"`
+and its rendered workflow before merging. The new job reuses the build's checked tarball,
+authenticates without a checkout, uploads through the group and polls the hosted import.
+It checks the group version and a fresh download against the build digest. Redirects, a
+different digest and an unexpected task path fail. Re-run failed jobs on the same commit.
+To stop future uploads take the same update with `false`, then retire the publisher's trust
+policy and ingress access separately. Published files stay in place.
 
 ### From GALAXY_PUBLISH
 
@@ -154,6 +282,11 @@ secrets stay as they are, and nothing already released is published again.
 
 ### When a release fails
 
+The Galaxy job has three minutes, including one upload of up to 45 seconds and up to 60 seconds
+of import polling. If it times out, wait for Galaxy to recover, then **Re-run failed jobs** on
+the same commit. The job checks the published digest first in case the upload already succeeded.
+GitHub and OpenArtifact can finish independently.
+
 The same commit always builds the same bytes, and nothing published is ever replaced, so running again is
 safe. **Re-run failed jobs** runs only what is missing; **Re-run all jobs** also compares what is there.
 GitHub offers both for 30 days after the first run. After that, release the next version.
@@ -164,7 +297,7 @@ GitHub offers both for 30 days after the first run. After that, release the next
 | The build's files are gone (the repo keeps artifacts for less than 30 days) | **Re-run all jobs** on that same run |
 | "the draft of ... holds other files" | delete that draft, which nobody could see, and re-run |
 | Galaxy refused or could not import the tarball | mend the key or the namespace and re-run; for the collection's own fault, release the next version |
-| "is published with other files", "Galaxy serves ..., this commit builds ..." | release the next version |
+| "is published with other files", "Galaxy serves a different digest" | release the next version |
 | A later merge warns that the version is missing somewhere | re-run the run of the commit its tag is at, or release the next version |
 | `immutable-release` failed | nothing for this version; `make repo-apply` covers the next |
 
@@ -260,3 +393,12 @@ development needs stays out. In `ansible/` there is nothing to name: everything 
   that never merges itself. Rules of your own go in `renovate.json` (docs/template/core.md).
 - A gate's finding is fixed in the role. A `devkit.toml` holds facts about the collection, not
   switches; `.disclose-allow` is for a fixture that cannot be written with a reserved example.
+
+## Files without an ownership header
+
+Every other file of this stack says in its first lines whose it is ([core.md](core.md) has the words).
+These can't say it themselves:
+
+| Files | Owner | Why there is no header |
+| --- | --- | --- |
+| `ansible/.python-version` | owned | one version, read by several tools |

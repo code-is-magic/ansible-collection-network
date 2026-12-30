@@ -41,8 +41,13 @@ services:
       - ${DEV_WORKSPACE:?run python3 tools/dev.py env}:${DEV_WORKSPACE}
       - ${DEV_GIT_COMMON:?run python3 tools/dev.py env}:${DEV_GIT_COMMON}
       - venv:/opt/venv
+      - ansible-venv:/opt/ansible-venv
+      # Each venv a second time, where the editor looks (.vscode/settings.json): the same path as on
+      # the host, whose own .venv, for another system, stays hidden here (docs/template/core.md).
+      - ansible-venv:${DEV_WORKSPACE:?run python3 tools/dev.py env}/ansible/.venv
       - uv-cache:/cache/uv
 volumes:
   venv: # this checkout's; `make clean` removes it
+  ansible-venv: # the ansible stack's tools, likewise
   uv-cache:
     external: true # shared by every checkout; dev.py env creates it, `make clean` keeps it

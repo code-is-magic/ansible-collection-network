@@ -1,5 +1,5 @@
 # managed by template-core: the ansible stack's gate (its required check: .github/rulesets/ci-ansible.json).
-# The logic lives in code-is-magic/workflows-python, called by exact tag (OD-6).
+# The logic lives in code-is-magic/workflows-python, called by commit (D223).
 name: ansible
 on:
   pull_request:
@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ansible:
-    uses: code-is-magic/workflows-python/.github/workflows/python.yml@v4.0.2
+    uses: code-is-magic/workflows-python/.github/workflows/python.yml@f82054a6db7b35abf845e0b99a8f5e5c5cf03910 # v4.0.2
     # The ceiling the called workflow declares (its image-cache job writes packages); with
     # `image: false` that job never runs here, and every job that does keeps read-only tokens.
     permissions:
@@ -23,20 +23,3 @@ jobs:
       target: ansible-check # ansible-lint, ansible-test sanity and units, the Galaxy build
       audit: "" # the tools are no shipped dependency: the collection's are galaxy.yml's
       image: false # the core's caller pushes the devcontainer image
-
-  # GALAXY_PUBLISH was the switch before the answers publish_*_ansible: a repo that still sets it
-  # would stop publishing without a word. Not a required check: it only has to be seen.
-  retired-switch:
-    name: GALAXY_PUBLISH is retired
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - env:
-          GALAXY_PUBLISH: ${{ vars.GALAXY_PUBLISH }}
-        run: |
-          [ "$GALAXY_PUBLISH" = true ] || exit 0
-          echo "::error::this repo's variable GALAXY_PUBLISH published to Galaxy and GitHub, and is no longer read." \
-            "To go on: make update ARGS='-d publish_galaxy_ansible=true -d publish_github_ansible=true'." \
-            "To stop: gh variable delete GALAXY_PUBLISH"
-          exit 1
