@@ -11,6 +11,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `cloudflare_access_service_token` creates Access service tokens, stores credentials in 1Password and handles explicit rotation requests.
+
 ### Changed
 
 - `config_vlan_probe`: variables in `broadcast_relay.py` are renamed for ansible-test's lint. The relay's behaviour is unchanged, but the file's checksum is not, so the first converge after the next release restarts the broadcast relay once.

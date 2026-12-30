@@ -102,6 +102,12 @@ roles/cloudflare_access_mtls/tasks/client.yml
 roles/cloudflare_access_mtls/tasks/main.yml
 roles/cloudflare_access_mtls/tasks/report.yml
 roles/cloudflare_access_mtls/tasks/setup_vars.yml
+roles/cloudflare_access_service_token/README.md
+roles/cloudflare_access_service_token/files/reconcile.py
+roles/cloudflare_access_service_token/meta/argument_specs.yml
+roles/cloudflare_access_service_token/meta/main.yml
+roles/cloudflare_access_service_token/tasks/main.yml
+roles/cloudflare_access_service_token/tasks/rotate.yml
 roles/cloudflare_hosting_edge/README.md
 roles/cloudflare_hosting_edge/defaults/acm.yml
 roles/cloudflare_hosting_edge/defaults/main.yml
@@ -412,8 +418,12 @@ roles/unifi_wlan/tasks/setup_vars.yml
 roles/unifi_wlan/vars/main.yml
 tests/PURPOSE.md
 tests/sanity/ignore-2.21.txt
+tests/unit/test_access_token.py
 tests/unit/test_hosting_edge.py
 tools/PURPOSE.md
 tools/dev.py
+tools/stage_collections.py
+tools/test_access_role.py
+tools/test_stage_collections.py
 typos.base.toml
 zizmor.yml

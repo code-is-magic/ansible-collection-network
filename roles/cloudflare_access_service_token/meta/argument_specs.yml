@@ -1,0 +1,46 @@
+---
+argument_specs:
+  main:
+    short_description: Ensure a Cloudflare Access service token
+    author: Collection maintainers
+    options:
+      cloudflare_access_service_token_account_id:
+        type: str
+        required: true
+        description: Cloudflare account identifier.
+      cloudflare_access_service_token_api_item:
+        type: str
+        required: true
+        description: Management API Credential item ID in the vault.
+      cloudflare_access_service_token_vault:
+        type: str
+        required: true
+        description: 1Password vault name or ID.
+      cloudflare_access_service_token_spec:
+        type: dict
+        required: true
+        description: Service token_name, id_item, secret_item and duration in hours.
+  rotate:
+    short_description: Rotate a Cloudflare Access service token
+    author: Collection maintainers
+    options:
+      cloudflare_access_service_token_account_id:
+        type: str
+        required: true
+        description: Cloudflare account identifier.
+      cloudflare_access_service_token_api_item:
+        type: str
+        required: true
+        description: Management API Credential item ID in the vault.
+      cloudflare_access_service_token_vault:
+        type: str
+        required: true
+        description: 1Password vault name or ID.
+      cloudflare_access_service_token_spec:
+        type: dict
+        required: true
+        description: Service token_name, id_item, secret_item and duration in hours.
+      cloudflare_access_service_token_rotation:
+        type: dict
+        required: true
+        description: Separate request with token_name, sequential request_id and grace_seconds.

@@ -20,3 +20,31 @@ endif
 # This collection keeps galaxy.yml, roles/ and plugins/ at the repo's root (its ansible-devkit
 # layout), so the ansible stack's targets (ansible/stack.mk) check and build the root.
 ANSIBLE_COLLECTION := .
+
+ifeq ($(IN_DEVCONTAINER),1)
+# https://github.com/Richard-Lynch/template-core/issues/542
+# Stay outside the checkout, or ansible-test sees its parent Git index and
+# skips the copied tests. Only staged targets own this workspace. Standalone
+# static checks must not populate it before the staging guard creates it.
+STAGED_CHECKS := ansible-lint ansible-sanity ansible-test ansible-build
+$(STAGED_CHECKS) ansible-stage: export ANSIBLE_WORKSPACE := $(HOME)/.cache/ansible-network-check
+$(STAGED_CHECKS) ansible-stage: export ANSIBLE_COLLECTIONS_PATH = $(ANSIBLE_WORKSPACE)
+$(STAGED_CHECKS) ansible-stage: export ANSIBLE_COLLECTIONS_SCAN_SYS_PATH := false
+
+.PHONY: ansible-stage ansible-stage-test
+ansible-stage-test: ## Test archive verification and workspace isolation.
+	$(ANSIBLE_UV) run python ../tools/test_stage_collections.py
+
+ansible-stage: ansible-stage-test ## Verify pinned sources and install the test dependencies without Galaxy.
+	$(ANSIBLE_UV) run python ../tools/stage_collections.py
+
+$(STAGED_CHECKS): ansible-stage
+endif
+
+ifeq ($(IN_DEVCONTAINER),1)
+.PHONY: access-role-test
+access-role-test: ## Exercise both controller entry points without credentials or providers.
+	$(ANSIBLE_UV) run python ../tools/test_access_role.py
+
+ansible-gates: access-role-test
+endif
