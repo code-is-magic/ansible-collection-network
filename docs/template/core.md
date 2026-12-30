@@ -15,6 +15,7 @@ ones this repo has).
 | `.devcontainer/`, `compose.yaml` | the dev image and this checkout's compose project |
 | `.github/` | CI (`core.yml` and one caller per layer), rulesets, repository settings |
 | `tools/dev.py` | the host bootstrap (`make` on the host calls it) |
+| `.vscode/settings.json`, `tools/editor.py` | the environment VS Code uses for each uv project ([below](#vs-code-on-the-host-and-in-the-devcontainer)) |
 | `REPO.md`, `*/PURPOSE.md` | the self-describing docs and their generated index |
 | `docs/`, `data/`, `logs/` | your docs (bar `docs/template/`), local data, session output |
 
@@ -31,6 +32,7 @@ them, so the same command works in every repo.
 | `make audit`, `make upgrade` | known vulnerabilities; dependency upgrades inside the cooldown |
 | `make run` | any other command, in the devcontainer ([below](#running-a-command-of-your-own)) |
 | `make up`, `make down`, `make clean`, `make urls` | this checkout's containers, and the dev servers' addresses (`make up` first: `urls` starts nothing) |
+| `make editor`, `make editor-check` | VS Code's environments on the host; the versions it has in the devcontainer ([below](#vs-code-on-the-host-and-in-the-devcontainer)) |
 | `make update`, `make drift`, `make regenerate` | take a template release; are we behind; re-apply the answers |
 | `make add-stack`, `make remove-stack` | add or remove a layer (`STACK=python`) |
 | `make template-why`, `make friction` | whose is this file; report a template problem |
@@ -130,7 +132,8 @@ for a name with anything but letters, digits, `-`, `_`, `.` and spaces, and make
   on make's command line (your shell's history).
 - **CI** doesn't ask 1Password, and the template's own jobs pass on none of yours: keep a target that
   needs a secret out of `make check`. In a workflow of your own, give the job's secret to
-  workflows-python's `devcontainer-run` action, as a `NAME=value` line in its `env`.
+  workflows-python's `devcontainer-run` action, as a `NAME=value` line in its `env`. Name the action
+  by its commit with the release as the comment, as `make lint` asks of every action.
 - **A variable that is already set** on the host is used instead of 1Password's, and `make` says so.
 - **When it can't be had,** the target doesn't start, and `make` says why: no `op`, not signed in, a
   wrong reference, an empty field, no answer within a minute, `IS_HEADLESS_HOOK=1` (it can't wait for
@@ -254,6 +257,57 @@ They don't catch:
 They also ask when the name is only a word in an argument (`make test ARGS="-k deploy -x"`). What must
 never happen by mistake needs a guard of its own: a credential that isn't there, or a CI environment.
 
+## VS Code, on the host and in the devcontainer
+
+`.vscode/settings.json` gives each uv project (`python/`, `ansible/`, or your own `ansible_project`)
+the interpreter `<project>/.venv/bin/python`. The path is the same on the host and in the
+devcontainer, in the first checkout and in every worktree; the environment there is each one's own:
+
+| Where VS Code runs | What `<project>/.venv` is | Made by |
+| --- | --- | --- |
+| "Reopen in Container" | this checkout's volume, mounted over the directory | `make setup`, when the devcontainer is made |
+| the host | a venv in this checkout, on the Python of `<project>/.python-version` | `make editor` (needs uv), again after a change of `uv.lock` |
+
+- `make editor` on the host and `make editor-check` in the devcontainer print, for each project, the
+  interpreter and the versions of Python, ansible-core, ansible-lint, Ruff and Pyrefly in it, and the
+  configuration file Ansible uses. They fail when an environment is missing, is not what `uv.lock`
+  says (a package is gone, say) or belongs to another checkout, and when Ansible does not use the
+  project's own `ansible.cfg`. `make setup` ends with the same check. None needs credentials.
+- The host's environments are for the editor alone: `make <target>` still runs in the devcontainer.
+- On the host, install the extensions that `.devcontainer/devcontainer.json` lists.
+- VS Code keeps an interpreter that you once chose by hand for a folder: "Python: Clear Workspace
+  Interpreter Setting" returns to the project's.
+- **An Ansible project of your own** (no `python` or `ansible` stack): `make update
+  ARGS="-d ansible_project=ansible"` names its directory. It needs a `pyproject.toml` and a
+  `uv.lock`; `make setup` then installs it, and in the devcontainer it is also `/opt/venv`.
+- The `deploy` stack has no such environment: `make play` refuses untracked Python in `deploy/`.
+- `.vscode/settings.json` is yours to add to, comments included: an update merges the template's
+  changes into it. If your repo had the file before the template did, that update leaves a conflict in
+  it: keep both sides' settings.
+- An environment is never shared: the check and `make editor` refuse a `.venv` that is a link, or
+  whose programs are another checkout's (a copied checkout's, say), and change nothing there.
+
+### Check it in VS Code by hand
+
+No test opens VS Code, so what it shows is for a person to confirm: after an update that changes any
+of this, or when an editor disagrees with `make check`. Take a fresh checkout and a second worktree of
+it (`git worktree add .claude/worktrees/second`), and do this in each of the two:
+
+1. On the host, run `make editor` and note the versions it prints. Open the checkout's folder in VS
+   Code, with the extensions of `.devcontainer/devcontainer.json` installed.
+2. Open a Python file of each project. The status bar shows that project's `.venv`, in this checkout,
+   and the Python version you noted.
+3. **Go to definition:** F12 on an import of the project's own code (`ansible_collections...` in a
+   collection) and on one of a dependency. Each opens the file itself, the second one in this
+   checkout's `.venv`.
+4. **Diagnostics:** the Problems panel has nothing for these files. Misspell an import: it is
+   underlined and listed. Undo it: the panel is empty again.
+5. Run "Dev Containers: Reopen in Container" and repeat steps 2 to 4, with the versions that
+   `make editor-check` prints in the container's terminal.
+6. **A missing dependency:** in that terminal, `uv pip uninstall --python <project>/.venv/bin/python
+   <package>`. `make editor-check` fails and names the package; `make setup` puts it back. On the host
+   it is `python3 tools/editor.py check` that fails and `make editor` that puts it back.
+
 ## A second devcontainer
 
 `make` and the git hooks use the devcontainer of `.devcontainer/devcontainer.json`, and take no other one
@@ -271,6 +325,14 @@ one if it needs those services:
 ```
 
 Start it with `devcontainer up --workspace-folder <name>`. Both then run side by side.
+
+## What git ignores
+
+The root `.gitignore` gives the reason for each rule; a stack ignores its own build output in
+`<stack>/.gitignore`. Your own rules go at the end of either: an update keeps them, and the last
+match wins, so `!.env.shared` there commits a file that `.env.*` hides. A file git already tracks
+stays tracked. `*.rej` is never ignored, so that `make lint` and the commit fail while an update's
+rejections are unresolved.
 
 ## The secret scan
 
@@ -343,3 +405,20 @@ repo's root, which the template never writes. Renovate reads only the first conf
 - Keep the `extends` line. Without it nothing of the template's applies: Renovate opens PRs against
   template-owned files, and template releases stop arriving.
 - Leave `ignorePaths` out: a list of yours replaces the template's instead of adding to it.
+
+## Files without an ownership header
+
+Every other file the template writes here says in its first lines whose it is: `managed by
+template-core` (owned: an update changes it) or `Seeded by template-core` (yours: an update leaves it
+alone). These can't say it themselves. `make template-why FILE=<path>` says the same of any file.
+
+A file seeded before it had a header stays as it is, since an update leaves it alone, and `make
+template-why` then calls it owned. Add the line `Seeded by template-core: yours.` as a comment at its
+top to set that right.
+
+| Files | Owner | Why there is no header |
+| --- | --- | --- |
+| `.claude/settings.json` | owned | JSON has no comments |
+| `.github/repo-settings.json`, `.github/rulesets/*.json` | owned | JSON has no comments |
+| `.devcontainer/devcontainer-lock.json` | owned | a lock file, in the devcontainer CLI's own format |
+| `.copier-answers.yml` | owned | copier writes it, with a header of its own |
