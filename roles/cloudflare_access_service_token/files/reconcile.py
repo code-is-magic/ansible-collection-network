@@ -176,8 +176,11 @@ class Access:
         if rotation is None:
             response = self.request("", {"name": spec.token_name, "duration": spec.duration})
         else:
-            expiry = datetime.now(timezone.utc) + timedelta(seconds=rotation.grace_seconds)
-            body = {"previous_client_secret_expires_at": expiry.strftime("%Y-%m-%dT%H:%M:%SZ")}
+            # Omitting the deadline uses immediate expiry on the provider clock.
+            body = {}
+            if rotation.grace_seconds:
+                expiry = datetime.now(timezone.utc) + timedelta(seconds=rotation.grace_seconds)
+                body["previous_client_secret_expires_at"] = expiry.strftime("%Y-%m-%dT%H:%M:%SZ")
             response = self.request(f"/{UUID(current['id'])}/rotate", body)
         result = response["result"]
         require(result["name"] == spec.token_name and text(result["client_id"]) and text(result["client_secret"])
@@ -222,11 +225,16 @@ def reconcile(spec, vault, api, check, rotation=None):
     if not markers:
         # Legacy pairs lack a tag. Conflicting notes invalidate even a read-only check.
         label = "Cloudflare Access service token client_secret for "
-        owners = {
-            owner for field in secret["fields"]
-            if field.get("label") in ("notes", "notesPlain") or field.get("id") == "notesPlain"
-            for owner in re.findall(re.escape(label) + r"'([^']+)'", field.get("value") or "")
-        }
+        owners = set()
+        for field in secret["fields"]:
+            if field.get("label") not in ("notes", "notesPlain") and field.get("id") != "notesPlain":
+                continue
+            note = (field.get("value") or "").strip()
+            if label in note:
+                # The old format did not escape quotes. Never infer ownership from a prefix.
+                match = re.fullmatch(re.escape(label) + r"'([^']+)'(?:[., ]([^']*))?", note)
+                require(match, "Ambiguous legacy ownership. Verify the destination")
+                owners.add(match.group(1))
         require(not owners or owners == {spec.token_name}, "Legacy secret belongs to another token")
         require(not rotation or owners, "Legacy item lacks matching provenance. Verify before rotation")
     if not rotation:

@@ -38,6 +38,7 @@ class Providers:
         self.api.http = self
         self.vault = access.Vault("Example", "a" * 26)
         self.tokens = []
+        self.rotations = []
         self.items = {}
         self.writes = []
         self.values = []
@@ -51,7 +52,7 @@ class Providers:
         if request.full_url.endswith("/rotate"):
             current, = self.tokens
             assert request.full_url.endswith(f"/{current['id']}/rotate")
-            assert body["previous_client_secret_expires_at"].endswith("Z")
+            self.rotations.append(body)
             self.writes.append("rotate")
         else:
             assert body == {"name": SPEC.token_name, "duration": SPEC.duration}
@@ -106,18 +107,19 @@ def test_check_create_repeat_and_legacy(providers):
     assert len(p.writes) == 3
 
 
-def test_foreign_legacy_secret_refused_without_writes(providers):
+@pytest.mark.parametrize("owner", ["other", "example's client"])
+def test_foreign_legacy_secret_refused_without_writes(providers, owner):
     p = providers
     p.apply()
     secret = p.items["b" * 26]
     secret.pop("tags")
     secret["fields"].append(
-        {"id": "notesPlain", "value": "Cloudflare Access service token client_secret for 'other'"}
+        {"id": "notesPlain", "value": f"Cloudflare Access service token client_secret for '{owner}'"}
     )
     p.writes.clear()
     for request in (None, ROTATE):
         for check in (True, False):
-            with pytest.raises(access.Refusal, match="another token"):
+            with pytest.raises(access.Refusal, match="another token|Ambiguous legacy"):
                 p.apply(request, check=check)
     assert not p.writes
 
@@ -150,6 +152,8 @@ def test_rotate_is_explicit_and_replay_safe(providers):
     with pytest.raises(access.Refusal):
         p.apply(ROTATE)
     assert len(p.values) == 3
+    assert p.rotations[0]["previous_client_secret_expires_at"].endswith("Z")
+    assert p.rotations[1] == {}
 
 
 def test_failed_final_write_blocks_replay(providers):
