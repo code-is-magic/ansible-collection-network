@@ -11,6 +11,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-12-31
+
+### Added
+
+- `traefik_route_file` owns one route file of a Traefik that already runs: it writes that file and no other, keeps the previous one, and waits until the proxy's API shows the new addresses. No restart.
+
 ## [1.4.1] — 2026-12-30
 
 ### Changed

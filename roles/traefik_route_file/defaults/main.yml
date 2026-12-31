@@ -1,0 +1,5 @@
+---
+traefik_route_file_api_from: "{{ inventory_hostname }}"
+traefik_route_file_dir: /opt/traefik/config/dynamic
+traefik_route_file_mode: "0640"
+traefik_route_file_retries: 15

@@ -395,6 +395,11 @@ roles/service_wireguard_peer/tasks/teardown.yml
 roles/service_wireguard_peer/tasks/verify.yml
 roles/service_wireguard_peer/templates/nftables-wg.conf.j2
 roles/service_wireguard_peer/templates/wg0.conf.j2
+roles/traefik_route_file/README.md
+roles/traefik_route_file/defaults/main.yml
+roles/traefik_route_file/meta/argument_specs.yml
+roles/traefik_route_file/meta/main.yml
+roles/traefik_route_file/tasks/main.yml
 roles/unifi_network/README.md
 roles/unifi_network/defaults/main.yml
 roles/unifi_network/meta/argument_specs.py
@@ -436,5 +441,6 @@ tools/PURPOSE.md
 tools/dev.py
 tools/editor.py
 tools/test_access_role.py
+tools/test_route_file_role.py
 typos.base.toml
 zizmor.yml
