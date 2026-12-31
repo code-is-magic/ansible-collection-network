@@ -10,6 +10,7 @@ directory (`providers.file.watch: true`, as `service_traefik` sets it): the role
   if that does not happen. The new file stays in place; run the role with the earlier content to go
   back. A change to a router or middleware alone is written but not waited for.
 - With `--check --diff` it shows the difference and changes nothing.
+- The difference is printed in full, so the content must hold no secret.
 
 ```yaml
 - hosts: proxy
