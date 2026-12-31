@@ -22,9 +22,12 @@ endif
 ANSIBLE_COLLECTION := .
 
 ifeq ($(IN_DEVCONTAINER),1)
-.PHONY: access-role-test
+.PHONY: access-role-test route-file-role-test
 access-role-test: ## Exercise both controller entry points without credentials or providers.
 	$(ANSIBLE_UV) run python ../tools/test_access_role.py
 
-ansible-gates: access-role-test
+route-file-role-test: ## Run the route file role against a stand-in for Traefik.
+	$(ANSIBLE_UV) run python ../tools/test_route_file_role.py
+
+ansible-gates: access-role-test route-file-role-test
 endif

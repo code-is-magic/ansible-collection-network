@@ -1,0 +1,43 @@
+---
+- name: Look for the route file
+  ansible.builtin.stat:
+    path: "{{ traefik_route_file_dir }}/{{ traefik_route_file_name }}"
+  register: _traefik_route_file_stat
+
+- name: Read the route file
+  ansible.builtin.slurp:
+    src: "{{ traefik_route_file_dir }}/{{ traefik_route_file_name }}"
+  register: _traefik_route_file_now
+  when: _traefik_route_file_stat.stat.exists
+
+# Compared as data, so a file that already says the same in other words or with comments is left alone.
+# The backup's name ends in ~, which Traefik does not load.
+- name: Write the route file
+  ansible.builtin.copy:
+    dest: "{{ traefik_route_file_dir }}/{{ traefik_route_file_name }}"
+    content: |
+      # Ansible manages this file (richard_lynch.network.traefik_route_file).
+      {{ traefik_route_file_content | to_nice_yaml(indent=2, sort_keys=false) }}
+    mode: "{{ traefik_route_file_mode }}"
+    backup: true
+  when: >-
+    not _traefik_route_file_stat.stat.exists
+    or _traefik_route_file_now.content | b64decode | from_yaml != traefik_route_file_content
+
+- name: Wait until Traefik serves the addresses of the file
+  ansible.builtin.uri:
+    url: "{{ traefik_route_file_api_url }}/api/http/services/{{ item.key }}@file"
+    status_code: [200, 404]
+    timeout: 10
+  delegate_to: "{{ traefik_route_file_api_from }}"
+  become: false
+  register: _traefik_route_file_served
+  until: >-
+    _traefik_route_file_served.json.loadBalancer.servers | default([]) | map(attribute='url') | list
+    == item.value.loadBalancer.servers | map(attribute='url') | list
+  retries: "{{ traefik_route_file_retries }}"
+  delay: 2
+  loop: "{{ traefik_route_file_content.http.services | default({}) | dict2items | selectattr('value.loadBalancer', 'defined') }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: not ansible_check_mode

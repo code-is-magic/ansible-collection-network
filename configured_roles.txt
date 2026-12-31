@@ -15,6 +15,7 @@ service_public_endpoint
 service_tailscale
 service_traefik
 service_wireguard_peer
+traefik_route_file
 unifi_network
 unifi_network_dhcp
 unifi_wlan
